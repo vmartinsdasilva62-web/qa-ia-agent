@@ -31,6 +31,11 @@ BDD_PROMPT_MODE=auto
 
 # Incluir bdd-vocab.txt no prompt. Desligar: BDD_INCLUDE_VOCAB=0
 
+# Status no campo Cenários QA quando falta info / erro sistema / revisão QA (padrão: ligado)
+# BITRIX_PUSH_BDD_STATUS=0
+# Gravar também mensagem SUCESSO no campo (padrão: só log; BDD já é o sucesso):
+# BITRIX_PUSH_BDD_SUCCESS_STATUS=1
+
 # Modo assertivo (padrão): descrição, passos, resultados + evidências antes do BDD
 # BDD_ASSERTIVE_MODE=1
 # BDD_ANALYZE_EVIDENCE=1
@@ -47,6 +52,19 @@ BDD_PROMPT_MODE=auto
 # BDD_COVERAGE_EXTRA=1
 # BDD_COVERAGE_MAX_EXTRA=3
 ```
+
+## Status IA no CRM (`[STATUS IA]`)
+
+Quando o card não tem informação mínima, a geração falha ou todos os blocos Dev são inválidos, o poll grava no campo Cenários QA (sem sobrescrever BDD já aprovado):
+
+| Tipo | Significado |
+|------|-------------|
+| `FALTA_INFO` | Campos vazios — lista o que falta |
+| `SISTEMA` | Erro Bitrix/LLM/timeout |
+| `REVISAO_QA` | Gherkin inválido ou blocos Dev sem Então |
+| `SUCESSO` | Só no log (ou no campo se `BITRIX_PUSH_BDD_SUCCESS_STATUS=1`) |
+
+Blocos Dev que não viram cenário aparecem como `Cenário N: erro ao gerar — … (REVISAO_QA)`.
 
 ## Outros
 

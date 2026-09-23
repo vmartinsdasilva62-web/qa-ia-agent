@@ -2,6 +2,7 @@ const path = require('path');
 const { getTasks, getTaskDetail } = require('../services/bitrix.service');
 const {
   pushBddToCrmCenariosQa,
+  pushBddStatusToCrm,
   classifyBddQaItemActionAsync,
   bddPodePublicarNoCrm,
 } = require('../services/push-bdd-to-crm');
@@ -20,6 +21,70 @@ const {
   diagnoseBddSkipRootCause,
   logBddSkipRootCause,
 } = require('../utils/bdd-skip-root-cause');
+const {
+  isIaStatusMessage,
+  formatStatusMessage,
+  countScenariosInFeature,
+  countErrorScenariosInFeature,
+  successStatusPushEnabled,
+} = require('../utils/bdd-generation-status');
+
+/**
+ * Grava status IA no campo Cenários QA quando elegível (não sobrescreve BDD aprovado).
+ */
+async function tryPushStatus(task, detail, etId, statusText, crm, quiet) {
+  if (!statusText || !isIaStatusMessage(statusText)) {
+    return { skipped: true, reason: 'não é status IA' };
+  }
+  const veioFilaQa = Boolean(task._queueKey);
+  const forcarGravacaoCrm =
+    task._forceCrmPush === true ||
+    process.env.BITRIX_PUSH_BDD_IGNORE_STAGE === '1';
+  const eligibility =
+    task._pollEligibility ||
+    (await evaluateBddPollEligibility(task.id, detail, {
+      skipStageCheck: !veioFilaQa || forcarGravacaoCrm,
+    }));
+  const pode =
+    forcarGravacaoCrm || (eligibility && eligibility.proceed !== false);
+  if (!pode) {
+    if (!quiet) {
+      console.warn(
+        `[CRM] item ${task.id}: status IA não gravado — ${eligibility?.reason || 'não elegível'}`
+      );
+    }
+    crm.skipped += 1;
+    return { skipped: true, reason: eligibility?.reason };
+  }
+
+  const stageId = detail && (detail.stageId || detail.STAGE_ID);
+  const inQa = stageId ? await isQaStageId(String(stageId), etId) : true;
+  if (!inQa && !forcarGravacaoCrm) {
+    crm.skipped += 1;
+    return { skipped: true, reason: 'fora da esteira QA' };
+  }
+
+  const result = await pushBddStatusToCrm(task.id, statusText, {
+    quiet,
+    detail,
+    entityTypeId: etId,
+  });
+  if (result.ok) {
+    crm.ok += 1;
+    crm.lastField = result.field || crm.lastField;
+    if (!quiet) {
+      console.log(`✓ STATUS IA gravado  item ${task.id} → ${result.field}`);
+    }
+  } else if (result.skipped) {
+    crm.skipped += 1;
+    if (!quiet && result.reason) {
+      console.log(`[CRM] item ${task.id}: status IA ignorado — ${result.reason}`);
+    }
+  } else {
+    crm.failed += 1;
+  }
+  return result;
+}
 
 /**
  * Busca detalhes, gera BDD e grava arquivos (mesmo fluxo do index.js).
@@ -102,12 +167,37 @@ async function runBitrixBddCycle(packageRoot, options = {}) {
         );
       }
 
+      const etIdEarly =
+        itemEtId ||
+        (detail && detail._entityTypeId) ||
+        (await getEntityTypeId());
+
       let bdd;
       try {
         bdd = await generateBDD(task.title, detail);
       } catch (genErr) {
         generationError = genErr.message || String(genErr);
-        throw genErr;
+        const statusSistema = formatStatusMessage({
+          tipo: 'SISTEMA',
+          itemId: task.id,
+          title: task.title,
+          detail: generationError,
+        });
+        lastBdd = statusSistema;
+        writeBddArtifacts(
+          packageRoot,
+          { taskId: task.id, title: task.title, bdd: statusSistema },
+          aggregatePath
+        );
+        if (!quiet) {
+          console.log('\n==============================');
+          console.log(`TASK: ${task.id} - ${task.title}`);
+          console.log('==============================');
+          console.error(`Erro na geração: ${generationError}`);
+          console.log(statusSistema);
+        }
+        await tryPushStatus(task, detail, etIdEarly, statusSistema, crm, quiet);
+        continue;
       }
       lastBdd = bdd;
 
@@ -136,13 +226,20 @@ async function runBitrixBddCycle(packageRoot, options = {}) {
         console.log(`📄 BDD completo (arquivo): ${file}\n`);
       }
 
-      const etId =
-        itemEtId ||
-        (detail && detail._entityTypeId) ||
-        (await getEntityTypeId());
+      const etId = etIdEarly;
       const stageId = detail && (detail.stageId || detail.STAGE_ID);
       const inQa = stageId ? await isQaStageId(String(stageId), etId) : true;
       const inDev = stageId ? await isDevStageId(String(stageId), etId) : false;
+
+      if (isIaStatusMessage(bdd)) {
+        if (!quiet) {
+          console.log(bdd);
+          console.log('');
+        }
+        await tryPushStatus(task, detail, etId, bdd, crm, quiet);
+        continue;
+      }
+
       const canonical = resolveCanonicalBddForLinked(detail, bdd);
       const bddCrm = bddPodePublicarNoCrm(bdd)
         ? bdd
@@ -175,19 +272,33 @@ async function runBitrixBddCycle(packageRoot, options = {}) {
         publicavel &&
         (forcarGravacaoCrm || (eligibility && eligibility.proceed !== false));
 
-      if (!publicavel && !quiet) {
+      if (!publicavel) {
         const diag = diagnoseBddSkipRootCause({
           detail,
           bdd,
           classification,
           publicavel: false,
         });
-        console.warn(`[CRM] item ${task.id}: cenários não gravados — ${diag.reason}`);
-        if (diag.hints?.length) {
-          for (const h of diag.hints) {
-            console.warn(`      → ${h}`);
+        if (!quiet) {
+          console.warn(`[CRM] item ${task.id}: cenários não gravados — ${diag.reason}`);
+          if (diag.hints?.length) {
+            for (const h of diag.hints) {
+              console.warn(`      → ${h}`);
+            }
           }
         }
+        const statusRevisao = formatStatusMessage({
+          tipo: 'REVISAO_QA',
+          itemId: task.id,
+          title: task.title,
+          detail: diag.reason,
+        });
+        if (!quiet) {
+          console.log(statusRevisao);
+          console.log('');
+        }
+        await tryPushStatus(task, detail, etId, statusRevisao, crm, quiet);
+        continue;
       } else if (publicavel && !podeGravarCrm && !quiet) {
         const diag = diagnoseBddSkipRootCause({ eligibility, classification, publicavel: true });
         console.warn(`[CRM] item ${task.id}: cenários não gravados — ${diag.reason}`);
@@ -223,8 +334,37 @@ async function runBitrixBddCycle(packageRoot, options = {}) {
         if (crmResult.ok) {
           crm.ok += 1;
           crm.lastField = crmResult.field || crm.lastField;
+          const nOk = countScenariosInFeature(bddCrm);
+          const nErr = countErrorScenariosInFeature(bddCrm);
+          if (!quiet) {
+            console.log(
+              `✓ [STATUS IA] SUCESSO — item ${task.id} → ${crmResult.field} (${nOk} cenário(s)${nErr ? `, ${nErr} com erro ao gerar` : ''})`
+            );
+          }
+          if (successStatusPushEnabled()) {
+            const statusOk = formatStatusMessage({
+              tipo: 'SUCESSO',
+              itemId: task.id,
+              title: task.title,
+              scenarioCount: nOk,
+              field: crmResult.field,
+              detail: nErr
+                ? `${nErr} cenário(s) marcados como "erro ao gerar" — revisar Dev`
+                : undefined,
+            });
+            if (!quiet) console.log(statusOk);
+          }
         } else if (crmResult.skipped) crm.skipped += 1;
-        else crm.failed += 1;
+        else {
+          crm.failed += 1;
+          const statusSistema = formatStatusMessage({
+            tipo: 'SISTEMA',
+            itemId: task.id,
+            title: task.title,
+            detail: crmResult.error || 'falha ao gravar BDD no CRM',
+          });
+          await tryPushStatus(task, detail, etId, statusSistema, crm, quiet);
+        }
       } else if (
         podeGravarCrm &&
         !gravarNoCardPrincipal &&
@@ -238,7 +378,7 @@ async function runBitrixBddCycle(packageRoot, options = {}) {
           `      Atrelados: ${targets.childCrmIds.length} filho(s) CRM, ${targets.linkedQaCrmIds.length} card(s) QA, ${targets.linkedBitrixTaskIds.length} tarefa(s) Bitrix`
         );
       } else if ((!publicavel || !podeGravarCrm) && (inQa || forcarGravacaoCrm)) {
-        crm.skipped += 1;
+        if (publicavel) crm.skipped += 1;
       } else if (publicavel && !podeGravarCrm && !quiet) {
         crm.skipped += 1;
       } else if (publicavel && !inQa && !inDev && !forcarGravacaoCrm && !quiet) {
@@ -355,6 +495,24 @@ async function runBitrixBddCycle(packageRoot, options = {}) {
     } catch (err) {
       generationError = err.message || String(err);
       console.error(`Erro na task ${task.id}:`, err.message);
+      try {
+        const detail =
+          task._prefetchedDetail ||
+          (await getTaskDetail(task.id, { entityTypeId: task._entityTypeId }));
+        const etId =
+          task._entityTypeId ||
+          detail?._entityTypeId ||
+          (await getEntityTypeId());
+        const statusSistema = formatStatusMessage({
+          tipo: 'SISTEMA',
+          itemId: task.id,
+          title: task.title,
+          detail: generationError,
+        });
+        await tryPushStatus(task, detail, etId, statusSistema, crm, quiet);
+      } catch {
+        /* ignore secondary failure */
+      }
       if (!quiet) {
         const diag = diagnoseBddSkipRootCause({
           detail: task._prefetchedDetail,

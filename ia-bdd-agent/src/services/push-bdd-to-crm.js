@@ -12,6 +12,11 @@ const {
   appendOrMergeBddInCrmField,
 } = require('../utils/bdd-crm-merge');
 const { filterFieldKeysForEntityType } = require('../utils/crm-uf-by-entity');
+const {
+  isIaStatusMessage,
+  fieldHasGenerationErrorScenarios,
+  statusPushEnabled,
+} = require('../utils/bdd-generation-status');
 
 /**
  * Heurística: chaves UF do item que costumam ser o destino do BDD
@@ -223,6 +228,15 @@ function classifyBddQaItemAction(detail) {
     };
   }
 
+  if (isIaStatusMessage(text) || fieldHasGenerationErrorScenarios(text)) {
+    return {
+      action: 'generate',
+      fieldKey,
+      reason:
+        'campo com status IA / erro ao gerar anterior — tentar gerar BDD novamente',
+    };
+  }
+
   if (process.env.BITRIX_SKIP_BDD_IF_QA_FILLED === '0') {
     return {
       action: 'generate',
@@ -323,6 +337,7 @@ function bddPodePublicarNoCrm(bdd) {
   if (!bdd || typeof bdd !== 'string') return false;
   const t = bdd.trim();
   if (!t) return false;
+  if (isIaStatusMessage(t)) return false;
   if (/^#\s*Não foi possível gerar BDD/i.test(t)) return false;
   if (/^#\s*Erro ao gerar BDD/i.test(t)) return false;
   try {
@@ -332,6 +347,86 @@ function bddPodePublicarNoCrm(bdd) {
     /* ignore */
   }
   return true;
+}
+
+/**
+ * Grava mensagem de status (FALTA_INFO / SISTEMA / REVISAO_QA / SUCESSO) no campo Cenários QA.
+ * Não sobrescreve BDD Gherkin já preenchido pelo QA.
+ * @param {string|number} taskId
+ * @param {string} statusText
+ * @param {{ quiet?: boolean, detail?: Record<string, unknown>, entityTypeId?: number }} [options]
+ */
+async function pushBddStatusToCrm(taskId, statusText, options = {}) {
+  const { quiet = false, detail, entityTypeId: entityTypeIdOpt } = options;
+  const entityTypeId =
+    entityTypeIdOpt ??
+    (detail && (detail._entityTypeId || detail.entityTypeId)) ??
+    undefined;
+
+  if (!statusPushEnabled()) {
+    return { skipped: true, reason: 'BITRIX_PUSH_BDD_STATUS=0' };
+  }
+  if (process.env.BITRIX_PUSH_BDD_TO_UF === '0') {
+    return { skipped: true, reason: 'BITRIX_PUSH_BDD_TO_UF=0' };
+  }
+
+  const texto = String(statusText || '').trim();
+  if (!texto || !isIaStatusMessage(texto)) {
+    return { skipped: true, reason: 'texto de status IA inválido' };
+  }
+
+  const flat = flattenItem(detail || {});
+  const { text: existingQaText, key: existingKey } = qaBddFieldTextFromFlat(flat);
+  if (
+    existingQaText &&
+    !isIaStatusMessage(existingQaText) &&
+    !fieldHasGenerationErrorScenarios(existingQaText)
+  ) {
+    try {
+      const { featureSemCenarios } = require('../utils/bdd-scenario-numbering');
+      if (!featureSemCenarios(existingQaText)) {
+        return {
+          skipped: true,
+          reason:
+            'cenários QA já preenchidos — status IA não sobrescreve BDD aprovado/manual',
+          field: existingKey || undefined,
+        };
+      }
+    } catch {
+      return {
+        skipped: true,
+        reason: 'campo QA já preenchido — status não sobrescreve',
+        field: existingKey || undefined,
+      };
+    }
+  }
+
+  const valor = truncarParaCampoUf(texto);
+  const candidates = fieldKeyCandidates(detail);
+  let lastError = '';
+
+  for (const field of candidates) {
+    try {
+      await updateCrmItemFields(taskId, { [field]: valor }, { entityTypeId });
+      if (!quiet) {
+        console.log(`📝 CRM status IA: ${field} (item ${taskId})`);
+      }
+      return { ok: true, field, status: true };
+    } catch (e) {
+      lastError = e.message || String(e);
+      if (!quiet && candidates.length > 1) {
+        console.warn(`  ↳ status campo "${field}" falhou: ${lastError}`);
+      }
+    }
+  }
+
+  if (!quiet) {
+    console.error(
+      `Falha ao gravar status IA no CRM (item ${taskId}; tentados: ${candidates.join(', ')}):`,
+      lastError
+    );
+  }
+  return { ok: false, error: lastError, status: true };
 }
 
 function truncarParaCampoUf(texto) {
@@ -466,6 +561,7 @@ async function pushBddToCrmCenariosQa(taskId, bdd, options = {}) {
 
 module.exports = {
   pushBddToCrmCenariosQa,
+  pushBddStatusToCrm,
   bddPodePublicarNoCrm,
   truncarParaCampoUf,
   discoverQaBddFieldKeys,

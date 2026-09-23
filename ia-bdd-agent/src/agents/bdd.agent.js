@@ -119,7 +119,24 @@ function buildStructuredBdd(title, ctx) {
         }
       }
     }
-    for (const bloco of blocosDev) {
+    const {
+      analyzeDevScenarioGenerationErrors,
+      linhasCenarioErroAoGerar,
+    } = require('../utils/bdd-generation-status');
+    const errosDev = analyzeDevScenarioGenerationErrors(ctx, {
+      title: title || nomeFuncionalidade,
+    });
+    ctx._cenariosComErro = errosDev;
+    const erroPorIndex = new Map(errosDev.map((e) => [e.index, e]));
+
+    for (let i = 0; i < blocosDev.length; i++) {
+      const bloco = blocosDev[i];
+      const err = erroPorIndex.get(i + 1);
+      if (err) {
+        out.push(...linhasCenarioErroAoGerar(err, ctx));
+        out.push('');
+        continue;
+      }
       for (const linhas of cenariosQaAPartirDoDev(bloco, ctx, nomeFuncionalidade)) {
         out.push(...linhas);
         out.push('');
@@ -407,7 +424,19 @@ async function generateBDD(title, item) {
   const ctx = await prepararCtxBdd(title, item);
 
   if (!ctxTemDadosParaBdd(ctx)) {
-    return '# Não foi possível gerar BDD (faltam descrição, comentários, evidências ou Cenários de Teste Dev no CRM)\n';
+    const {
+      diagnoseInputSufficiency,
+      formatStatusMessage,
+    } = require('../utils/bdd-generation-status');
+    const diag = diagnoseInputSufficiency(ctx);
+    const flat = require('./parser').flattenItem(item || {});
+    return formatStatusMessage({
+      tipo: 'FALTA_INFO',
+      itemId: flat.id || flat.ID,
+      title: title || ctx.titulo,
+      missing: diag.missing,
+      filled: diag.filled,
+    });
   }
 
   const fontes =
@@ -442,6 +471,31 @@ async function generateBDD(title, item) {
 
   const structured = () => buildStructuredBdd(title, ctx);
   let feature = structured();
+
+  const {
+    countScenariosInFeature,
+    countErrorScenariosInFeature,
+    formatStatusMessage,
+    analyzeDevScenarioGenerationErrors,
+  } = require('../utils/bdd-generation-status');
+
+  const nCenarios = countScenariosInFeature(feature);
+  const nErros = countErrorScenariosInFeature(feature);
+  const errosDev =
+    ctx._cenariosComErro ||
+    analyzeDevScenarioGenerationErrors(ctx, { title });
+
+  if (nCenarios > 0 && nErros === nCenarios) {
+    const flat = require('./parser').flattenItem(item || {});
+    return formatStatusMessage({
+      tipo: 'REVISAO_QA',
+      itemId: flat.id || flat.ID,
+      title: title || ctx.titulo,
+      detail:
+        'Todos os blocos de Cenários de Teste (Dev) falharam ao virar cenários QA.',
+      scenarioErrors: errosDev,
+    });
+  }
 
   const forceLlm = process.env.BDD_ASSERTIVE_LLM === '1';
   const llmOn = isLlmEnabled() && process.env.BDD_USE_LLM === '1';
