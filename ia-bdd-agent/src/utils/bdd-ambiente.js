@@ -67,6 +67,18 @@ const REGRAS_AMBIENTE = [
       !/\bportal\b/i.test(t),
   },
   {
+    id: 'portal_resultados',
+    label: 'Portal de Resultados',
+    confianca: 'alta',
+    test: (t) => /portal\s*(de\s*)?resultados/i.test(t),
+  },
+  {
+    id: 'portal_financeiro',
+    label: 'Portal Financeiro',
+    confianca: 'alta',
+    test: (t) => /portal\s*financeiro|\bescopo\s+inteligente\b|\bmensageria\b/i.test(t),
+  },
+  {
     id: 'portal_web',
     label: 'Portal Web (Mobilemed)',
     confianca: 'media',
@@ -79,7 +91,8 @@ const REGRAS_AMBIENTE = [
     id: 'portal_web',
     label: 'Portal Web (Mobilemed)',
     confianca: 'media',
-    test: (t) => /\bportal\b/i.test(t) && !/portal\s*(vet|entregas)/i.test(t),
+    test: (t) =>
+      /\bportal\b/i.test(t) && !/portal\s*(vet|entregas|de\s*resultados)/i.test(t),
   },
   {
     id: 'web',
@@ -119,6 +132,12 @@ function detectAmbienteTituloPrioritario(titulo) {
   }
   if (/\bportal\s*(de\s*)?entregas\b/i.test(t)) {
     return { id: 'portal_entregas', label: 'Portal de Entregas', confianca: 'alta' };
+  }
+  if (/\bportal\s*(de\s*)?resultados\b/i.test(t)) {
+    return { id: 'portal_resultados', label: 'Portal de Resultados', confianca: 'alta' };
+  }
+  if (/\bportal\s*financeiro\b/i.test(t)) {
+    return { id: 'portal_financeiro', label: 'Portal Financeiro', confianca: 'alta' };
   }
   if (
     /\bdicom\b/i.test(t) &&

@@ -2,10 +2,27 @@
 
 ## Ambiente no Dado (obrigatório em todo cenário)
 - Formato: `Dado que o usuário acessa o ambiente [nome]`
-- Exemplos: Portal Web (Mobilemed), Portal Vet, Portal de Entregas, Worklist, Portable (Desktop), DICOM Viewer Web, Aplicativo Mobile, Worklist e Portal Web (Mobilemed).
+- Exemplos: Portal Web (Mobilemed), Portal de Resultados, Portal Financeiro, Portal Vet, Portal de Entregas, Worklist, Portable (Desktop), DICOM Viewer Web, Aplicativo Mobile, Worklist e Portal Web (Mobilemed).
+- Se o título citar "Portal de Resultados", o Dado é `Portal de Resultados`. Se citar "Portal Financeiro", o Dado é `Portal Financeiro`. Não use "Portal Web (Mobilemed)" nesses casos.
 
 ## Produtos e módulos
 - **Portal / Portal Mobilemed**: navegador; login; exames; protocolo do paciente; laudos; cadastros web.
+- **Portal de Resultados**: portal do paciente para buscar exames e abrir imagens. Telas e ações reais:
+  - Tela inicial: paciente informa dados e busca exames; a busca não exige aceite do termo.
+  - Cartão do exame: dados do paciente, estudo e data; botão "Imagens"; botão de envio por e-mail.
+  - Aba Entrega (perfil Proprietário da unidade): "Visualizar Termo", versão, data de atualização, indicação "Termo desabilitado".
+  - Editor do termo: unidade sem termo abre vazio; "Salvar" gera nova versão (ex.: Versão 1 → Versão 2) e atualiza data/hora.
+  - Modal do termo (paciente): rolar até o final habilita "Aceitar termo"; mensagem "Role até o final do termo para habilitar o aceite."; se o termo mudar com o modal aberto, mensagem "O termo foi atualizado. Leia a nova versão para continuar."
+  - Modal de compartilhamento: pesquisa por nome fantasia, filtro por grupo de empresas, "Selecionar todos", "Desmarcar todos", "Compartilhar" (desabilitado sem seleção), "Cancelar".
+  - Compartilhar só com permissão de gestão; sucesso informa quantas unidades receberam; erro se nenhuma unidade aceitar; termo idêntico desabilitado no destino é reativado; compartilha a versão salva, não o rascunho.
+  - Histórico da unidade registra cadastro, edição, desabilitação e recebimento por compartilhamento.
+  - Rótulos do termo seguem o idioma do portal (português, inglês, espanhol).
+- **Portal Financeiro / Escopo Inteligente / Mensageria**: convite de formulário acoplado a evento.
+  - Tela: preencher nome do evento, slug gerado (ex.: convite_formulario), editar corpo do e-mail, pré-visualização HTML, botão "Criar evento".
+  - Acesso: e-mail da allowlist (EMAILS_PERMITIDOS) abre o menu; header x-user-email fora da allowlist e sem token M2M é recusado.
+  - Placeholder válido: [#nome_da_variavel]. Placeholder {{nome}} bloqueia a criação, sem chamar a API.
+  - API Worker: GET /events lista; POST /events sem template padrão é rejeitado; PATCH/DELETE só em evento custom (builtin não edita nem remove).
+  - Não transformar nota do Dev ("não é um bug a reproduzir", "ainda não temos ID") em passo Quando. Use isso só como contexto do Então se for o defeito observado.
 - **Portal Vet**: variante veterinária do portal.
 - **Worklist**: fila de exames no desktop/servidor; envio ao Portal; protocolo; limpeza automática; sincronização.
 - **Portable (Desktop)**: aplicativo Windows; abertura de exames; laudário; gravação/reprodução de áudio; IA (tradução, ortografia).
@@ -33,4 +50,7 @@
 ## Evitar
 - Meta do Bitrix: evidências, tarefa aberta, nomes de analistas.
 - Passos vagos: "testar o fluxo", "validar comportamento", "passos para reproduzir".
-- Colar parágrafos do chamado em um único passo.
+- Colar parágrafos do chamado, HTML ou marcações `[B]` / `[/B]` em um passo.
+- Então incompleto ("a lista passa a exibir apenas") e aspas abertas sem fechar.
+- Prefixo "o usuário" em fato de estado ("o usuário o paciente buscou") e em verbo de API ("o usuário gET"). Mantenha GET, POST, PATCH e DELETE em maiúsculas.
+- Nota interna do Dev como passo: "não é um bug", "ainda não temos ID".

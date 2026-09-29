@@ -340,6 +340,9 @@ function isLinhaE(linha) {
 function limparTexto(s) {
   if (s == null || s === '') return '';
   return String(s)
+    .replace(/\[\/?\s*b\s*\]/gi, '')
+    .replace(/\[url\][\s\S]*?\[\/url\]/gi, '')
+    .replace(/^--\s+/gm, '')
     .trim()
     .replace(/\s+/g, ' ')
     .replace(/^["'`]+|["'`]+$/g, '');
