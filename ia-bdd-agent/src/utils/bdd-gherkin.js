@@ -133,7 +133,7 @@ function prosaTituloSemTracos(texto) {
     )
     .replace(/\s*[-–—]\s*defeito\s+observado/gi, ', defeito observado')
     .replace(/\s*[-–—]\s*respostas\s+diferentes/gi, ', respostas diferentes')
-    .replace(/\s*[-–—]\s*/g, ', ')
+    .replace(/\s+[-–—]\s+/g, ', ')
     .replace(/,\s*,+/g, ',')
     .replace(/^\s*,\s*/, '')
     .replace(/,\s*$/g, '')
@@ -379,20 +379,38 @@ function linhaEhRotuloChamado(texto) {
   );
 }
 
-/** Nome da funcionalidade (módulo + fluxo), sem truncar. */
+const PREFIXO_CARD_ADMIN =
+  /^(sustenta[çc][aã]o|improvement|improve|feature|bug|fix|hotfix|desenvolvimento(?:\s+web|\s+desktop)?|squad(?:\s+\S+)?)$/i;
+
+const PREFIXO_PRODUTO_TITULO =
+  /^(portal\s+de\s+resultados|portal\s+financeiro|portal\s+de\s+entregas|portal\s+mobilemed|portal\s+vet|dicom\s+viewer(?:\s+web)?|portable(?:\s*\(desktop\))?|worklist|mobilepacs|mobilerouter)\s+/i;
+
+/**
+ * Caso de teste do card: descarta tipo/squad/produto e fica com o fluxo testado.
+ * Ex.: "Improvement - Desenvolvimento Web - Portal de Resultados  Termo de Confidencialidade…"
+ * → "Termo de Confidencialidade…"
+ */
+function casoDeTesteDoTitulo(titulo) {
+  const bruto = limparMarkdownCru(stripTextoAdministrativo(String(titulo || '')))
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!bruto) return '';
+
+  const partes = bruto.split(/\s+[-–—]\s+/).map((p) => p.trim()).filter(Boolean);
+  while (partes.length > 1 && PREFIXO_CARD_ADMIN.test(partes[0])) partes.shift();
+
+  let caso = partes.join(' ').replace(/\s{2,}/g, ' ').trim();
+  const semProduto = caso.replace(PREFIXO_PRODUTO_TITULO, '').trim();
+  if (semProduto.length >= 12) caso = semProduto;
+  return normalizarTitulo(caso);
+}
+
+/** Nome da funcionalidade = caso de teste do card, sem prefixo administrativo. */
 function nomeFuncionalidadeCurto(titulo) {
+  const caso = casoDeTesteDoTitulo(titulo);
+  if (caso) return caso;
   const t = stripTextoAdministrativo(String(titulo || ''));
-  if (!t) return 'Funcionalidade do chamado';
-
-  const partes = t.split(/\s*[-–—]\s*/).map((p) => p.trim()).filter(Boolean);
-  if (partes.length >= 2) {
-    const mod = normalizarTitulo(partes[0].replace(/^\[?\s*FEATURE\s*\]?\s*/i, ''));
-    const fluxo = normalizarTitulo(partes.slice(1).join(', '));
-    if (!mod) return fluxo || normalizarTitulo(t);
-    return fluxo ? `${mod}, ${fluxo}` : mod;
-  }
-
-  return normalizarTitulo(t);
+  return normalizarTitulo(t) || 'Funcionalidade do chamado';
 }
 
 /** Transforma resultado esperado/obtido em frase verificável para Então. */
@@ -2051,7 +2069,7 @@ function parseDevChunkDescricaoResultado(chunk) {
     const descricao = limparMarkdownCru(mInline[1]).trim();
     const resultado = limparMarkdownCru(mInline[2]).trim();
     const title =
-      tituloCenarioCurto(descricao, 88) || (num ? `Cenário ${num}` : 'Cenário Dev');
+      tituloCenarioCurto(descricao) || (num ? `Cenário ${num}` : 'Cenário Dev');
     const body = `Descrição: ${descricao}\nResultado Esperado: ${resultado}`;
     return { title, body, lines: body.split(/\r?\n/) };
   }
@@ -2076,7 +2094,7 @@ function parseDevChunkDescricaoResultado(chunk) {
 
   if (descricao || resultado) {
     const title =
-      tituloCenarioCurto(descricao, 88) || (num ? `Cenário ${num}` : 'Cenário Dev');
+      tituloCenarioCurto(descricao) || (num ? `Cenário ${num}` : 'Cenário Dev');
     const body = [
       descricao ? `Descrição: ${descricao}` : '',
       resultado ? `Resultado Esperado: ${resultado}` : '',
@@ -2088,7 +2106,7 @@ function parseDevChunkDescricaoResultado(chunk) {
 
   const corpoAssertivo = limparMarkdownCru(bruto).trim();
   if (corpoAssertivo.length >= 10) {
-    const title = tituloCenarioCurto(corpoAssertivo, 88) || (num ? `Cenário ${num}` : 'Cenário Dev');
+    const title = tituloCenarioCurto(corpoAssertivo) || (num ? `Cenário ${num}` : 'Cenário Dev');
     const body = `Resultado Esperado: ${corpoAssertivo}`;
     return { title, body, lines: [body] };
   }
@@ -2224,7 +2242,7 @@ function parseDevChunkDadoCondicional(chunk) {
     const acao = mCond[2].trim();
     const resultado = mCond[3].trim().replace(/[.…]+$/g, '').trim();
     const title =
-      tituloCenarioCurto(acao, 88) || tituloCenarioCurto(resultado, 88) || 'Cenário Dev';
+      tituloCenarioCurto(acao) || tituloCenarioCurto(resultado) || 'Cenário Dev';
     const body = [
       `Given: ${precond}`,
       `Descrição: ${acao}`,
@@ -2237,7 +2255,7 @@ function parseDevChunkDadoCondicional(chunk) {
   if (mSimples) {
     const precond = mSimples[1].trim();
     const resultado = mSimples[2].trim().replace(/[.…]+$/g, '').trim();
-    const title = tituloCenarioCurto(resultado, 88) || 'Cenário Dev';
+    const title = tituloCenarioCurto(resultado) || 'Cenário Dev';
     const body = [
       `Given: ${precond}`,
       `Resultado Esperado: ${resultado}`,
@@ -2450,9 +2468,7 @@ function cenariosQaAPartirDoDev(bloco, ctx, nomeFuncionalidade) {
   const titulo = bloco.title
     ? passosListaDev
       ? tituloCenarioDevLista(bloco.title)
-      : tituloBruto.length > 96
-        ? tituloCenarioCurto(tituloBruto)
-        : tituloBruto
+      : tituloCenarioCurto(tituloBruto) || tituloBruto
     : `${nomeFuncionalidadeCurto(nomeFuncionalidade)} validação`;
   const refDev = bloco.title || null;
   const textoDev = textoBlocoDev(bloco);
@@ -2756,19 +2772,7 @@ function resolverPassosReproducao(ctx) {
  * Remove prefixos administrativos do título (Squad, Sustentação, Portal…) e retorna o fluxo.
  */
 function fluxoPrincipalDoTitulo(titulo) {
-  const t = normalizarTitulo(titulo);
-  if (!t) return '';
-  const partes = t.split(/\s*[-–—]\s*/).map((p) => p.trim()).filter(Boolean);
-  const skip =
-    /^(sustenta[çc][aã]o|desenvolvimento(\s+web|\s+desktop)?|portal(\s+mobilemed)?|mobile(\s+i)?|squad|feature|improve(?:ment)?|fix|bug|\s*x\s*)$/i;
-  while (partes.length > 1 && skip.test(partes[0])) partes.shift();
-  if (partes.length > 1 && /^portal\s+mobilemed(?:\s+improve)?$/i.test(partes[0])) partes.shift();
-  let fluxo = partes.join(', ') || t;
-  fluxo = fluxo
-    .replace(/^portal\s+mobilemed(?:\s+improve)?\s*[-–—]?\s*/i, '')
-    .replace(/^improve\s*[-–—]\s*/i, '')
-    .trim();
-  return fluxo || t;
+  return casoDeTesteDoTitulo(titulo) || normalizarTitulo(titulo);
 }
 
 /**
@@ -2865,12 +2869,17 @@ function parseTituloParaCenario(titulo) {
   return null;
 }
 
-function tituloCenarioCurto(texto, max = 88) {
-  const t = normalizarTitulo(texto);
-  if (!t || t.length <= max) return t;
+/** Título do cenário = caso de teste (primeira frase), sem cortar palavra nem "e-mail". */
+function tituloCenarioCurto(texto, max = 180) {
+  let t = normalizarTitulo(texto);
+  if (!t) return '';
+  const frase = t.split(/(?<=[.!?])\s+/)[0].replace(/[.!?]+$/g, '').trim();
+  if (frase.length >= 8) t = frase;
+  if (t.length <= max) return t;
   const corte = t.slice(0, max);
   const sp = corte.lastIndexOf(' ');
-  return (sp > 40 ? corte.slice(0, sp) : corte).trim();
+  const parcial = (sp > 24 ? corte.slice(0, sp) : corte).trim();
+  return parcial.replace(/\s+\S{1,2}$/g, '').trim() || parcial;
 }
 
 /**
