@@ -1,7 +1,10 @@
 # Vocabulário Mobilemed (use nos passos — não invente telas fora desta lista)
 
 ## Ambiente no Dado (obrigatório em todo cenário)
-- Formato: `Dado que o usuário acessa o ambiente [nome]`
+- Formato: `Dado que o usuário acesse o [nome]`
+- Preparação: `E acesse …` (sem repetir "o usuário")
+- Ação: `Quando clicar …` (infinitivo, sem "o usuário")
+- Resultado: `Então …` e, se precisar, `E …` com a segunda verificação
 - Exemplos: Portal Web (Mobilemed), Portal de Resultados, Portal Financeiro, Portal Vet, Portal de Entregas, Worklist, Portable (Desktop), DICOM Viewer Web, Aplicativo Mobile, Worklist e Portal Web (Mobilemed).
 - Se o título citar "Portal de Resultados", o Dado é `Portal de Resultados`. Se citar "Portal Financeiro", o Dado é `Portal Financeiro`. Não use "Portal Web (Mobilemed)" nesses casos.
 
@@ -35,8 +38,10 @@
 - **Paciente**: CPF, nome, ano de nascimento — dados de cadastro e vínculo.
 - **Laudo / gravação**: conteúdo produzido no laudário; mensagens de erro ao sair sem salvar.
 
-## Verbos recomendados nos passos (sempre com "o usuário")
-- Navegação: acessa, abre, entra em, seleciona, filtra, pesquisa.
+## Verbos nos passos
+- Dado/E: subjuntivo (acesse, selecione, abra), sem repetir "o usuário" no E.
+- Quando: infinitivo (clicar, selecionar, abrir), sem "o usuário".
+- Navegação: acessar, abrir, entrar em, selecionar, filtrar, pesquisar.
 - Ação: cadastra, envia, exporta, instala, configura, aguarda, inicia, interrompe, alterna.
 - Verificação: visualiza, confere, compara, valida, anota, confirma que.
 

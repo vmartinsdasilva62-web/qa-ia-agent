@@ -2870,6 +2870,178 @@ function parseTituloParaCenario(titulo) {
 }
 
 /** Título do cenário = caso de teste (primeira frase), sem cortar palavra nem "e-mail". */
+/** Presente do "o usuário" → subjuntivo (Dado/E) ou infinitivo (Quando). */
+const VERBO_PASSO = {
+  acessa: ['acesse', 'acessar'],
+  clica: ['clique', 'clicar'],
+  abre: ['abra', 'abrir'],
+  seleciona: ['selecione', 'selecionar'],
+  expande: ['expanda', 'expandir'],
+  preenche: ['preencha', 'preencher'],
+  confirma: ['confirme', 'confirmar'],
+  informa: ['informe', 'informar'],
+  realiza: ['realize', 'realizar'],
+  digita: ['digite', 'digitar'],
+  compara: ['compare', 'comparar'],
+  verifica: ['verifique', 'verificar'],
+  visualiza: ['visualize', 'visualizar'],
+  envia: ['envie', 'enviar'],
+  salva: ['salve', 'salvar'],
+  altera: ['altere', 'alterar'],
+  compartilha: ['compartilhe', 'compartilhar'],
+  pesquisa: ['pesquise', 'pesquisar'],
+  busca: ['busque', 'buscar'],
+  filtra: ['filtre', 'filtrar'],
+  entra: ['entre', 'entrar'],
+  aguarda: ['aguarde', 'aguardar'],
+  inicia: ['inicie', 'iniciar'],
+  cadastra: ['cadastre', 'cadastrar'],
+  exporta: ['exporte', 'exportar'],
+  marca: ['marque', 'marcar'],
+  desmarca: ['desmarque', 'desmarcar'],
+  rola: ['role', 'rolar'],
+};
+
+function conjugarPassoUsuario(corpo, modo) {
+  let c = String(corpo || '')
+    .replace(/^o\s+usu[aá]rio\s+/i, '')
+    .trim();
+  if (!c) return '';
+  const m = c.match(/^(\S+)([\s\S]*)$/);
+  if (!m) return c;
+  const par = VERBO_PASSO[m[1].toLowerCase()];
+  if (!par) return c.charAt(0).toLowerCase() + c.slice(1);
+  const verbo = modo === 'quando' ? par[1] : par[0];
+  return `${verbo}${m[2]}`.trim();
+}
+
+function separarPassoColado(corpo) {
+  let c = String(corpo || '')
+    .replace(/^o\s+usu[aá]rio\s+/i, '')
+    .replace(/^ao\s+/i, '')
+    .trim()
+    .replace(/[.]+$/g, '');
+  const modal = c.match(/^acessar\s+(.+?)\s+e\s+clicar\s+(.+)$/i);
+  if (modal) {
+    return {
+      preparos: [`acesse ${modal[1].trim()}`],
+      quando: `clicar ${modal[2].trim()}`,
+    };
+  }
+  return null;
+}
+
+function separarQuandoIgualEntao(quando, entao) {
+  const q = String(quando || '')
+    .trim()
+    .replace(/^quando\s+/i, '')
+    .replace(/^o\s+usu[aá]rio\s+/i, '')
+    .replace(/^ao\s+/i, '')
+    .trim()
+    .replace(/[.]+$/g, '');
+  const e = String(entao || '')
+    .trim()
+    .replace(/^ent[aã]o\s+/i, '')
+    .replace(/^o\s+usu[aá]rio\s+/i, '')
+    .replace(/^ao\s+/i, '')
+    .trim()
+    .replace(/[.]+$/g, '');
+  if (!q || q.toLowerCase() !== e.toLowerCase()) return null;
+  const m = q.match(/^clicar\s+(.+?),\s*(.+)$/i);
+  if (!m) return null;
+  return { quando: `clicar ${m[1].trim()}`, entao: m[2].trim() };
+}
+
+function padronizarLinhaDado(linha) {
+  let corpo = String(linha || '')
+    .replace(/^\s*dado\s+que\s+/i, '')
+    .trim();
+  corpo = corpo
+    .replace(/^o\s+usu[aá]rio\s+acess[ae]\s+o\s+ambiente\s+/i, '')
+    .replace(/^o\s+usu[aá]rio\s+acess[ae]\s+(?:o|a)\s+/i, '');
+  const { rotuloAmbientePadrao } = require('./bdd-ambiente');
+  return `  Dado que o usuário acesse o ${rotuloAmbientePadrao(corpo)}`;
+}
+
+/**
+ * Padrão de escrita QA:
+ * Dado que o usuário acesse o [ambiente]
+ * E [verbo no subjuntivo] …
+ * Quando [verbo no infinitivo] …
+ * Então …
+ * E [verificação extra]
+ */
+function padronizarEscritaGherkin(feature) {
+  if (!feature || typeof feature !== 'string') return feature || '';
+  const lines = feature.split(/\r?\n/);
+  let fase = 'pre';
+  let idxQuando = -1;
+  const out = [];
+
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) {
+      out.push('');
+      continue;
+    }
+    if (/^cen[aá]rio\s*(?:\d+\s*)?:/i.test(t) || /^funcionalidade\s*:/i.test(t) || /^#/.test(t)) {
+      if (/^cen[aá]rio\s*(?:\d+\s*)?:/i.test(t)) {
+        fase = 'pre';
+        idxQuando = -1;
+      }
+      out.push(line.trimEnd());
+      continue;
+    }
+    if (/^dado\s+/i.test(t)) {
+      fase = 'dado';
+      out.push(padronizarLinhaDado(t));
+      continue;
+    }
+    if (/^quando\s+/i.test(t)) {
+      fase = 'quando';
+      const bruto = t.replace(/^quando\s+/i, '');
+      const colado = separarPassoColado(bruto);
+      if (colado) {
+        for (const prep of colado.preparos) out.push(`    E ${prep}`);
+        idxQuando = out.length;
+        out.push(`  Quando ${colado.quando}`);
+        continue;
+      }
+      const semAo = bruto.replace(/^o\s+usu[aá]rio\s+/i, '').replace(/^ao\s+/i, '');
+      idxQuando = out.length;
+      out.push(`  Quando ${conjugarPassoUsuario(semAo, 'quando')}`);
+      continue;
+    }
+    if (/^ent[aã]o\s+/i.test(t)) {
+      fase = 'entao';
+      const dividido =
+        idxQuando >= 0 ? separarQuandoIgualEntao(out[idxQuando], t) : null;
+      if (dividido) {
+        out[idxQuando] = `  Quando ${dividido.quando}`;
+        out.push(`  Então ${dividido.entao}`);
+        continue;
+      }
+      out.push(`  ${t}`);
+      continue;
+    }
+    if (/^e\s+/i.test(t)) {
+      const corpo = t.replace(/^e\s+/i, '');
+      if (fase === 'entao') {
+        out.push(`    E ${corpo.replace(/^o\s+usu[aá]rio\s+/i, '').trim()}`);
+      } else if (fase === 'quando') {
+        out.push(`    E ${conjugarPassoUsuario(corpo, 'quando')}`);
+      } else {
+        fase = 'dado';
+        out.push(`    E ${conjugarPassoUsuario(corpo, 'dado')}`);
+      }
+      continue;
+    }
+    out.push(line.trimEnd());
+  }
+
+  return out.join('\n');
+}
+
 function tituloCenarioCurto(texto, max = 180) {
   let t = normalizarTitulo(texto);
   if (!t) return '';
@@ -3113,6 +3285,7 @@ module.exports = {
   prosaTituloSemTracos,
   sufixoContinuacaoCenario,
   sanitizarFeatureBdd,
+  padronizarEscritaGherkin,
   aplicarLimiteEPorCenarioNaFeature,
   garantirUmEntaoPorCenario,
   compactarCorpoCenario,

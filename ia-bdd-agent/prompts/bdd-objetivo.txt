@@ -8,7 +8,8 @@ Não use histórico antigo de QA e não derive cenário só do título.
 
 FORMATO OBRIGATÓRIO
 - Cada cenário inicia com `Cenário:` (nunca `E cenário:`).
-- Ordem: Dado → E (pré) → Quando → E (ação) → Então. Sem `E` após `Então`.
+- Ordem: Dado que o usuário acesse o [ambiente] → E [subjuntivo] → Quando [infinitivo] → Então → E (só verificação extra).
+- Não repita "o usuário" em E nem em Quando. Não escreva a palavra "ambiente" no Dado.
 - Então completo e verificável (nunca "Então a mensagem" sozinho).
 
 PROIBIDO (rejeite mentalmente antes de escrever)

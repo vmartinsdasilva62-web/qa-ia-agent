@@ -215,10 +215,18 @@ function detectAmbiente(titulo, cenariosDev = '') {
   return { id: 'indefinido', label: 'sistema Mobilemed', confianca: 'baixa' };
 }
 
+/** "Portal Web (Mobilemed)" → "Portal Web Mobilemed". */
+function rotuloAmbientePadrao(label) {
+  return String(label || 'sistema')
+    .replace(/\s*\(([^)]+)\)\s*/g, ' $1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** Linha Gherkin padrão de acesso ao ambiente. */
 function dadoAcessaAmbiente(ambiente) {
-  const label = (ambiente && ambiente.label) || 'sistema';
-  return `  Dado que o usuário acessa o ambiente ${label}`;
+  const label = rotuloAmbientePadrao((ambiente && ambiente.label) || 'sistema');
+  return `  Dado que o usuário acesse o ${label}`;
 }
 
 function onlyTitleAndDevSources() {
@@ -230,6 +238,7 @@ module.exports = {
   detectAmbiente,
   detectAmbienteTituloPrioritario,
   dadoAcessaAmbiente,
+  rotuloAmbientePadrao,
   onlyTitleAndDevSources,
   REGRAS_AMBIENTE,
 };

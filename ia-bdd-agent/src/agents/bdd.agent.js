@@ -251,7 +251,9 @@ function finalizarFeatureBdd(feature, ctx, meta = {}) {
   const { aplicarLimiteEPorCenarioNaFeature } = require('../utils/bdd-gherkin');
   final = aplicarLimiteEPorCenarioNaFeature(final);
   final = numerarCenariosNaFeature(final);
-  return corrigirQuandoUsuarioArtigo(final);
+  final = corrigirQuandoUsuarioArtigo(final);
+  const { padronizarEscritaGherkin } = require('../utils/bdd-gherkin');
+  return padronizarEscritaGherkin(final);
 }
 
 function llmRefineEnabled() {
@@ -287,7 +289,9 @@ function montarInputLlm(title, ctx) {
       '',
       'INSTRUÇÕES:',
       '- Use SOMENTE o título e os Cenários de Teste (Dev) abaixo como fonte.',
-      '- Primeira linha de cada cenário: Dado que o usuário acessa o ambiente [nome do ambiente].',
+      '- Primeira linha: Dado que o usuário acesse o [ambiente], sem a palavra "ambiente".',
+      '- E e Quando sem repetir "o usuário": E acesse… / Quando clicar…',
+      '- Então verificável; E depois do Então só para checagem extra.',
       '- Converta CADA cenário Dev em um cenário QA equivalente.',
       '- Além dos cenários Dev, inclua cenários COMPLEMENTARES de cobertura.',
       '- Resuma em 1 Quando + até 3 "E"; agrupe ações parecidas em um passo objetivo.',
@@ -307,7 +311,10 @@ function montarInputLlm(title, ctx) {
     'INSTRUÇÕES (modo assertivo):',
     '- Analise descrição, passos, resultados, evidências e histórico QA ANTES de escrever.',
     '- Cada Então = critério verificável (valor, mensagem, elemento visível na tela).',
-    '- Dado que o usuário acessa o ambiente [nome] em todo cenário.',
+    '- Dado que o usuário acesse o [nome do ambiente] em todo cenário (sem a palavra "ambiente").',
+    '- E de preparação no subjuntivo, sem "o usuário": E acesse o modal "…".',
+    '- Quando no infinitivo, sem "o usuário": Quando clicar no link…',
+    '- Depois do Então, um E só se houver segunda verificação observável.',
     '- Resuma: 1 Quando + até 3 "E" objetivos; sem micro-cliques nem texto administrativo.',
     '- NÃO repita cenários com mesmo fluxo/Então; una redundâncias.',
     '- ORDEM de saída: (1) reprodução do defeito se houver, (2) cenários Dev na ordem, (3) lacunas do chamado, (4) cobertura extra por risco.',
@@ -379,7 +386,7 @@ function bddLlmOutputValido(texto, ctx = {}) {
   if (PASSOS_BLOQUEADOS_LLM.test(t)) return false;
   if (/tarefa\s+aberta|evid[eê]ncias?\s+enviadas/i.test(t)) return false;
   if (
-    !/acessa\s+o\s+ambiente|dado\s+que\s+o\s+usu[aá]rio\s+acessa/i.test(t)
+    !/acessa\s+o\s+ambiente|dado\s+que\s+o\s+usu[aá]rio\s+acess/i.test(t)
   ) {
     return false;
   }
