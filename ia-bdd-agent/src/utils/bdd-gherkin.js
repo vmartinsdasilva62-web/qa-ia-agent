@@ -2198,6 +2198,8 @@ function quandoAPartirDeAssertivoDev(bloco) {
       bloco?.title || texto.replace(/^resultado\s+esperado\s*:\s*/i, '')
     );
     if (regra && regra.length >= 12) {
+      const acaoTitulo = quandoAPartirDeTituloDev(bloco?.title || '');
+      if (acaoTitulo) return acaoTitulo;
       return '  Quando o usuário executa ações no Portal para validar a regra de negócio do cenário';
     }
   }
@@ -2381,7 +2383,7 @@ function quandoAPartirDeTituloDev(titulo) {
     return passoGherkin('Quando', `o usuário ${frase}`);
   }
   const m = t.match(
-    /^(realizar|tentar|selecionar|validar|acessar|abrir|enviar|registrar|visualizar|clicar|aplicar|informar|configurar|alterar|fazer)\s+(.+)$/i
+    /^(realizar|tentar|selecionar|validar|acessar|abrir|enviar|registrar|visualizar|clicar|aplicar|informar|configurar|alterar|fazer|apertar|pressionar)\s+(.+)$/i
   );
   if (!m) return null;
   const frase =
@@ -2931,6 +2933,47 @@ function separarPassoColado(corpo) {
   return null;
 }
 
+function separarResultadoColadoNoQuando(quando, entao) {
+  const q = String(quando || '')
+    .trim()
+    .replace(/^quando\s+/i, '')
+    .replace(/^o\s+usu[aá]rio\s+/i, '')
+    .trim();
+  const eNorm = String(entao || '')
+    .trim()
+    .replace(/^ent[aã]o\s+/i, '')
+    .replace(/[.!?]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  if (eNorm.length < 20) return null;
+  const frases = q
+    .split(/(?<=[.!?])\s+/)
+    .map((f) => f.trim())
+    .filter(Boolean);
+  if (frases.length < 2) return null;
+  const idx = frases.findIndex((f, i) => {
+    if (i === 0) return false;
+    const fNorm = f
+      .replace(/[.!?]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    if (fNorm.length < 20) return false;
+    const prefixo = fNorm.slice(0, Math.min(40, fNorm.length));
+    const prefixoEntao = eNorm.slice(0, Math.min(40, eNorm.length));
+    return eNorm.startsWith(prefixo) || fNorm.startsWith(prefixoEntao);
+  });
+  if (idx <= 0) return null;
+  const acao = frases
+    .slice(0, idx)
+    .join(' ')
+    .replace(/[.!?]+$/g, '')
+    .trim();
+  if (!acao || acao.length < 8) return null;
+  return acao;
+}
+
 function separarQuandoIgualEntao(quando, entao) {
   const q = String(quando || '')
     .trim()
@@ -3021,6 +3064,8 @@ function padronizarEscritaGherkin(feature) {
         out.push(`  Então ${dividido.entao}`);
         continue;
       }
+      const acao = idxQuando >= 0 ? separarResultadoColadoNoQuando(out[idxQuando], t) : null;
+      if (acao) out[idxQuando] = `  Quando ${acao}`;
       out.push(`  ${t}`);
       continue;
     }
