@@ -1,5 +1,4 @@
 Desenvolvido por Victor Martins da Silva
-
 # qa-ai-agent
 
 **Repositório no GitHub:** [github.com/victor-martinss/ia-bdd-agent](https://github.com/victor-martinss/ia-bdd-agent) · clonar com `git clone https://github.com/victor-martinss/ia-bdd-agent.git`
