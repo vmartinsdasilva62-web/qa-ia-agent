@@ -1,7 +1,7 @@
 Desenvolvido por Victor Martins da Silva
 # qa-ai-agent
 
-**Repositório no GitHub:** [[github.com/victor-martinss/ia-bdd-agent](https://github.com/victor-martinss/ia-bdd-agent](https://github.com/vmartinsdasilva62-web/qa-ia-agent)) · clonar com `git clone https://github.com/victor-martinss/ia-bdd-agent.git`
+**Repositório no GitHub:** [github.com/victor-martinss/ia-bdd-agent](https://github.com/victor-martinss/ia-bdd-agent](https://github.com/vmartinsdasilva62-web/qa-ia-agent)) · clonar com `git clone https://github.com/victor-martinss/ia-bdd-agent.git`
 
 Repositório de automação e QA. O pacote **`ia-bdd-agent`** (pasta `ia-bdd-agent/`) lista chamados no **Bitrix24**, extrai campos NGF e gera cenários **BDD em Gherkin** (português). Há também **API HTTP** para testes via Postman, **massa em JSON**, **gravação de `.feature`** em disco e **poll** da fila QA (padrão **a cada ~30 segundos**, configurável), gerando cenários para cada **card novo** que entrar nas colunas de teste configuradas.
 
